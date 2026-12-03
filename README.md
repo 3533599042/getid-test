@@ -1,6 +1,6 @@
 # QQ 频道分享卡片抓包解析助手（Node.js 零依赖版）
 
-参照 `E:\program\qq-farm-code-helper` 的本机定向 HTTPS 代理 + 系统代理备份恢复 + 临时受信任根证书机制实现，**无需 Rust / 无需编译 / 无需 `npm install`**，基于系统已安装的 Node.js v24 原生模块即可运行。
+参照 [ccpopy/qq-farm-code-helper](https://github.com/ccpopy/qq-farm-code-helper) 的本机定向 HTTPS 代理 + 系统代理备份恢复 + 临时受信任根证书机制实现，**无需 Rust / 无需编译 / 无需 `npm install`**，基于系统已安装的 Node.js v24 原生模块即可运行。
 
 ## 当前适配范围
 
