@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>蜜薯凭据助手</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="toast-viewport" id="toastViewport" aria-live="polite"></div>
+
+  <!-- 56px 极简顶部导航栏 -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-brand">
+        <span class="brand-icon" aria-hidden="true">🍠</span>
+        <span class="brand-title">蜜薯凭据助手</span>
+        <span class="status-badge" id="proxyBadge" data-phase="idle">
+          <span class="dot"></span>
+          <span id="proxyBadgeText">代理未启动</span>
+        </span>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="toggleProxyBtn" class="btn btn-primary" type="button">启动代理监听</button>
+        <button id="openOnebotBtn" class="btn btn-secondary" type="button">
+          <span class="dot-inline" id="onebotDot"></span>QQ 群监听
+        </button>
+        <button id="openImportBtn" class="btn btn-ghost" type="button">手动导入</button>
+        <button id="openDiagBtn" class="btn btn-ghost" type="button">诊断与设置</button>
+        <button id="cleanupBtn" class="btn btn-link danger" type="button" title="恢复系统代理并移除本地证书">清理网络</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div id="startupBanner" class="notice-banner warn hidden"></div>
+
+    <!-- 单一核心工作台卡片 -->
+    <section class="workbench">
+      <!-- 视图切换 + 关键状态 -->
+      <div class="workbench-head">
+        <div class="segmented" role="tablist">
+          <button class="seg-btn active" data-bucket="valid" type="button">
+            可导出有效凭据 <span class="count-pill" id="validCountPill">0</span>
+          </button>
+          <button class="seg-btn" data-bucket="short_link" type="button">
+            频道短链 · 不含 gid <span class="count-pill muted" id="shortLinkCountPill">0</span>
+          </button>
+        </div>
+
+        <div class="head-meta">
+          <span class="meta-stat">最高收购价 <strong id="maxPriceText">—</strong></span>
+          <span class="meta-sep">·</span>
+          <span class="meta-stat">已抓响应 <strong id="trafficCountText">0</strong></span>
+          <button id="clearSoldOutBtn" class="btn btn-link" type="button" title="移除列表中已满 (0) 的铺子（仍会记住用于频道隐藏）">清理已满 (<span id="soldOutCountText">0</span>)</button>
+          <button id="reparseBtn" class="btn btn-link" type="button">重跑历史日志</button>
+          <button id="clearBtn" class="btn btn-link danger" type="button">清空</button>
+        </div>
+      </div>
+
+      <!-- QQ 频道实况过滤 & 游戏实时解密状态条 -->
+      <div class="channel-filter-bar">
+        <div class="channel-filter-left">
+          <label class="check-inline strong-label" title="开启后将在 QQ 频道列表本地隐藏低于门槛的帖子并高亮标注高价">
+            <input id="channelFeedFilterEnabled" type="checkbox">
+            <span>QQ 频道高价过滤（只显示达标帖）</span>
+          </label>
+          <label class="inline-input" title="QQ 频道内保留的最低收购价">
+            <span>最低</span>
+            <input id="channelFeedMinPrice" type="number" min="0" placeholder="400">
+            <span>币</span>
+          </label>
+          <label class="check-inline" title="在 QQ 频道中自动隐藏今天已实测已满 (0) 的铺主帖子">
+            <input id="channelFeedHideSoldOut" type="checkbox" checked>
+            <span>隐藏已满铺主</span>
+          </label>
+          <button id="applyChannelFilterBtn" class="btn btn-secondary btn-xs" type="button">应用</button>
+          <span class="muted-sm" id="channelFilterStatText">未过滤 · 刷新频道后生效</span>
+        </div>
+        <div class="channel-filter-right">
+          <span class="status-badge" id="gameWsBadge" data-phase="idle" title="启动代理后，如游戏窗口之前已打开，请先关闭并重开一次游戏窗口">
+            <span class="dot"></span>
+            <span id="gameWsText">游戏未接入</span>
+          </span>
+          <span class="status-badge" id="tsdkStatusBadge" data-phase="idle">
+            <span class="dot"></span>
+            <span id="tsdkStatusText">TSDK 检查中</span>
+          </span>
+        </div>
+      </div>
+
+      <!-- QQ 频道短链自动点击巡检条 -->
+      <div class="auto-scan-bar">
+        <div class="auto-scan-left">
+          <span class="strong-label">自动巡检抓凭据</span>
+          <span class="status-badge" id="autoScanBadge" data-phase="idle">
+            <span class="dot"></span>
+            <span id="autoScanBadgeText">待机</span>
+          </span>
+          <label class="inline-input" title="抓够指定条数（实测价格和余量都达标且按 GID 去重）后自动停止">
+            <span>抓满</span>
+            <input id="autoTargetCount" type="number" min="1" max="200" value="10">
+            <span>条</span>
+          </label>
+          <label class="inline-input" title="只计数并保留游戏实测收购价 ≥ 此数值的铺子">
+            <span>实测 ≥</span>
+            <input id="autoMinPrice" type="number" min="0" value="370">
+            <span>币</span>
+          </label>
+          <label class="inline-input" title="只计数游戏实测剩余可收购数量 ≥ 此数值的铺子（填 0 不限余量）">
+            <span>余量 ≥</span>
+            <input id="autoMinQuota" type="number" min="0" value="1">
+          </label>
+          <select id="autoClickMode" class="compact-select" aria-label="点击模式" title="后台优先可在不打扰正常操作时尝试点击；若 QQNT 拦截非焦点点击会自动切到前台兼容模式">
+            <option value="auto" selected>后台优先(失败切前台)</option>
+            <option value="background">仅后台点击</option>
+            <option value="foreground">前台兼容点击</option>
+          </select>
+          <label class="check-inline" title="点击后尽量把 QQ经典农场 窗口压回底层，避免抢占当前工作窗口">
+            <input id="autoKeepGameBehind" type="checkbox" checked>
+            <span>防抢焦点</span>
+          </label>
+          <label class="check-inline" title="到达频道列表底部后，按设定间隔点击列表顶部的“全部”刷新并继续抓取最新帖子">
+            <input id="autoRefreshChannel" type="checkbox">
+            <span>自动刷新频道</span>
+          </label>
+          <label class="inline-input" title="到达底部后等待指定秒数，再点击频道顶部“全部”刷新">
+            <span>间隔</span>
+            <input id="autoRefreshIntervalSeconds" type="number" min="10" max="1800" step="10" value="60">
+            <span>秒</span>
+          </label>
+        </div>
+        <div class="auto-scan-right">
+          <select id="autoWindowSelect" class="compact-select" style="max-width: 175px;" aria-label="QQ 频道窗口">
+            <option value="">自动检测 QQ 频道窗口</option>
+          </select>
+          <button id="detectWindowsBtn" class="btn btn-ghost btn-xs" type="button" title="扫描当前打开且未最小化的 QQ 窗口">检测窗口</button>
+          <button id="testAutoClickBtn" class="btn btn-secondary btn-xs" type="button" title="只点当前可见的第一张高价卡，测试能否触发实测解密">测 1 次</button>
+          <button id="toggleAutoScanBtn" class="btn btn-primary btn-xs" type="button">开始自动抓取</button>
+        </div>
+      </div>
+      <div id="autoScanStatusRow" class="auto-scan-status hidden">
+        <span id="autoScanProgressText" class="mono"></span>
+        <span id="autoScanMessageText"></span>
+        <span id="autoScanWarnText" class="auto-scan-warn hidden"></span>
+      </div>
+
+      <!-- 短链视图说明条 -->
+      <div id="shortLinkNotice" class="notice-banner info hidden">
+        <span>QQ 频道列表接口只返回 <code>m.q.qq.com/a/s/...</code> 短链。开启上方 <strong>QQ 频道高价过滤</strong> 并挂着游戏窗口，在频道里直接点高价卡，即可由本地 <code>tsdk.wasm</code> 旁路实时解出完整 <code>gid:ark_token</code>、真实收购价与剩余额度。</span>
+      </div>
+
+      <!-- 紧凑筛选与导出工具栏 -->
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <div class="price-pills" id="pricePills">
+            <button type="button" class="pill active" data-min="">全部</button>
+            <button type="button" class="pill" data-min="350">≥ 350</button>
+            <button type="button" class="pill" data-min="400">≥ 400</button>
+            <button type="button" class="pill" data-min="450">≥ 450</button>
+            <button type="button" class="pill" data-min="500">≥ 500</button>
+          </div>
+          <label class="inline-input" title="自定义最低收购价">
+            <span>最低价</span>
+            <input id="filterMinPrice" type="number" min="0" placeholder="400">
+          </label>
+          <label class="inline-input" title="限制导出与展示的前 N 条记录">
+            <span>前 N 条</span>
+            <input id="filterLimit" type="number" min="0" placeholder="全部">
+          </label>
+          <input id="filterKeyword" class="search-input" type="text" placeholder="搜索 GID / 作者 / 群号 / 内容...">
+          <select id="filterSort" class="compact-select" aria-label="排序方式">
+            <option value="price_desc">价格高→低</option>
+            <option value="price_asc">价格低→高</option>
+            <option value="quota_desc">余量高→低</option>
+            <option value="time_desc">最新捕获</option>
+          </select>
+          <select id="filterQuota" class="compact-select" aria-label="余量筛选" title="按剩余额度状态筛选（也会同步作用于复制与导出）">
+            <option value="all">余量：全部</option>
+            <option value="has_quota">隐藏已满 (0)</option>
+            <option value="verified_has_quota">仅已实测有余量</option>
+            <option value="sold_out">仅看已满 (0)</option>
+          </select>
+          <label class="inline-input" title="只显示与导出实测剩余额度 ≥ 指定数量的铺子">
+            <span>最低余量</span>
+            <input id="filterMinQuota" type="number" min="0" placeholder="不限">
+          </label>
+          <label class="check-inline" title="仅显示蜜薯/福气币相关卡片">
+            <input id="filterOnlyActivity" type="checkbox" checked>
+            <span>仅蜜薯活动</span>
+          </label>
+        </div>
+
+        <div class="toolbar-right">
+          <label class="check-inline" title="在每条记录上方添加 # 收购价与作者注释（兼容导入框）">
+            <input id="exportWithComments" type="checkbox">
+            <span>附带 # 注释</span>
+          </label>
+          <button id="previewExportBtn" class="btn btn-ghost btn-sm" type="button">预览</button>
+          <button id="copyExportBtn" class="btn btn-secondary btn-sm" type="button">复制凭据</button>
+          <button id="downloadTxtBtn" class="btn btn-primary btn-sm" type="button">导出 .txt</button>
+        </div>
+      </div>
+
+      <!-- 导出预览抽屉（按需展开） -->
+      <div id="exportPreviewWrap" class="preview-drawer hidden">
+        <div class="preview-head">
+          <span id="exportPreviewMeta">预览 0 条</span>
+          <button id="closePreviewBtn" class="btn btn-link" type="button">收起</button>
+        </div>
+        <textarea id="exportPreviewText" readonly rows="6"></textarea>
+      </div>
+
+      <!-- 固定分页表格 -->
+      <div class="table-container">
+        <table class="records-table">
+          <thead>
+            <tr>
+              <th style="width: 148px;">收购价</th>
+              <th style="width: 280px;" id="credColumnTitle">有效凭据 (gid:ark_token)</th>
+              <th>卡片摘要 &amp; 作者</th>
+              <th style="width: 130px;">来源</th>
+              <th style="width: 90px;">时间</th>
+              <th style="width: 168px;">操作</th>
+            </tr>
+          </thead>
+          <tbody id="recordsBody"></tbody>
+        </table>
+
+        <!-- 可操作的空状态 -->
+        <div id="emptyState" class="empty-state hidden">
+          <div class="empty-title" id="emptyTitle">暂无可导出的 gid:ark_token 凭据</div>
+          <p class="empty-desc" id="emptyDesc">
+            开着 <strong>代理监听</strong> + 游戏窗口（小号亦可），配合上方 <strong>QQ 频道高价过滤</strong> 直接点频道内高价卡，或通过 <strong>QQ 群监听</strong> / <strong>手动导入</strong> 获取完整 <code>gid:ark_token</code>。
+          </p>
+          <div class="empty-actions" id="emptyActions">
+            <button id="resetFiltersBtn" class="btn btn-primary btn-sm hidden" type="button">重置筛选条件</button>
+            <button id="emptyOpenOnebotBtn" class="btn btn-primary btn-sm" type="button">连接 QQ 群监听 (OneBot)</button>
+            <button id="emptyOpenImportBtn" class="btn btn-secondary btn-sm" type="button">手动粘贴卡片 JSON / 文本</button>
+            <button id="emptyViewShortBtn" class="btn btn-ghost btn-sm" type="button">查看已抓频道短链</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 底部分页条 -->
+      <div class="pagination-bar" id="paginationBar">
+        <div class="page-info" id="pageInfo">共 0 条 · 第 1 / 1 页</div>
+        <div class="page-controls">
+          <label class="inline-input">
+            <span>每页</span>
+            <select id="pageSizeSelect">
+              <option value="20" selected>20 条</option>
+              <option value="50">50 条</option>
+              <option value="100">100 条</option>
+            </select>
+          </label>
+          <button id="prevPageBtn" class="btn btn-ghost btn-sm" type="button" disabled>上一页</button>
+          <button id="nextPageBtn" class="btn btn-ghost btn-sm" type="button" disabled>下一页</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal 1: QQ 群监听 (OneBot v11) -->
+  <div id="onebotModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="onebotModal"></div>
+    <div class="modal-dialog modal-md">
+      <div class="modal-header">
+        <div>
+          <h3>QQ 群分享卡片监听（OneBot v11）</h3>
+          <p class="modal-sub">支持 NapCat / LLOneBot / Lagrange，自动提取群内蜜薯卡片中的 gid、ark_token 与收购价</p>
+        </div>
+        <button class="btn btn-ghost btn-sm" data-close-modal="onebotModal" type="button">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div class="onebot-status-row">
+          <span class="status-badge" id="onebotStatusBadge" data-phase="idle">
+            <span class="dot"></span>
+            <span id="onebotStatusText">未连接</span>
+          </span>
+          <span class="muted-sm" id="onebotCounterText">已收消息 0 · 提取卡片 0</span>
+        </div>
+
+        <div class="form-stack">
+          <label class="field">
+            <span>正向 WebSocket 地址</span>
+            <input id="onebotWsUrl" type="text" placeholder="ws://127.0.0.1:3001">
+          </label>
+          <div class="form-grid-2">
+            <label class="field">
+              <span>Access Token（可选）</span>
+              <input id="onebotToken" type="password" placeholder="若未设置可留空">
+            </label>
+            <label class="field">
+              <span>仅监听指定群号（逗号分隔，留空监听全部群）</span>
+              <input id="onebotGroupIds" type="text" placeholder="例如 123456789,987654321">
+            </label>
+          </div>
+          <div class="modal-actions">
+            <button id="onebotConnectBtn" class="btn btn-primary btn-sm" type="button">保存并连接</button>
+            <button id="onebotDisconnectBtn" class="btn btn-secondary btn-sm" type="button">断开连接</button>
+          </div>
+        </div>
+
+        <hr class="divider">
+
+        <div class="webhook-box">
+          <div class="webhook-title">方式二：HTTP 上报地址（可在 NapCat / LLOneBot 配置 HTTP POST 上报）</div>
+          <div class="webhook-row">
+            <code id="onebotWebhookUrl">http://127.0.0.1:8911/api/onebot/event</code>
+            <button id="copyWebhookBtn" class="btn btn-ghost btn-xs" type="button">复制地址</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 2: 手动导入 / 解析 -->
+  <div id="importModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="importModal"></div>
+    <div class="modal-dialog modal-md">
+      <div class="modal-header">
+        <div>
+          <h3>手动导入 / 文本解析</h3>
+          <p class="modal-sub">支持 <code>gid:ark_token</code>、含参数分享链接、Base64/Hex <code>ark_biz_param</code>、QQ/微信卡片 JSON、<code>[CQ:json,data=...]</code>、或 <code>.har</code></p>
+        </div>
+        <button class="btn btn-ghost btn-sm" data-close-modal="importModal" type="button">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div class="import-actions-row">
+          <label class="btn btn-secondary btn-sm file-picker">
+            选择本地文件 (.txt / .json / .har)
+            <input id="importFileInput" type="file" accept=".txt,.json,.jsonl,.har,.log">
+          </label>
+          <button id="importSubmitBtn" class="btn btn-primary btn-sm" type="button">解析并入库</button>
+        </div>
+        <textarea id="importTextArea" class="code-textarea" rows="8" placeholder="粘贴卡片 JSON、分享链接、gid:ark_token 或群消息内容..."></textarea>
+        <hr class="divider">
+        <div class="form-stack">
+          <label class="field">
+            <span>导入 protocol-captures 协议抓包目录（批量解析 .bin 帧）</span>
+            <div class="webhook-row">
+              <input id="importCaptureDirInput" type="text" placeholder="例如 E:\program\qq-farm-code-helper\release\protocol-captures\session-..." style="flex:1;">
+              <button id="importCaptureDirBtn" class="btn btn-secondary btn-sm" type="button">解析目录</button>
+            </div>
+          </label>
+        </div>
+        <div id="importResult" class="notice-banner info hidden"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 3: 抓包诊断与规则设置 -->
+  <div id="diagModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="diagModal"></div>
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3>抓包诊断与规则设置</h3>
+          <p class="modal-sub" id="diagSessionText">日志目录: 未开始</p>
+        </div>
+        <button class="btn btn-ghost btn-sm" data-close-modal="diagModal" type="button">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div class="diag-split">
+          <div class="form-stack">
+            <div class="form-grid-2">
+              <label class="field">
+                <span>本地代理端口</span>
+                <input id="settingProxyPort" type="number" min="1024" max="65535" value="8910">
+              </label>
+              <label class="field">
+                <span>自定义收购价正则</span>
+                <input id="settingCustomRegex" type="text" placeholder="如：蜜薯价格(\d+)">
+              </label>
+            </div>
+            <label class="field">
+              <span>活动关键词（竖线分隔）</span>
+              <input id="settingKeywords" type="text">
+            </label>
+            <label class="field">
+              <span>tsdk.wasm 路径或所在目录（留空自动查找 assets/tsdk.wasm，兼容任意版本 tsdk.wasm）</span>
+              <input id="settingTsdkPath" type="text" placeholder="留空自动探测 assets/tsdk.wasm 或项目目录（不限制哈希）">
+            </label>
+            <label class="field">
+              <span>拦截目标域名（每行一个，支持 * 通配符）</span>
+              <textarea id="settingTargetHosts" rows="4"></textarea>
+            </label>
+            <div class="check-group">
+              <label class="check-inline">
+                <input id="settingInterceptAllQq" type="checkbox">
+                <span>发现模式：拦截全部 <code>*.qq.com</code>（自动放行图片/视频 CDN）</span>
+              </label>
+              <label class="check-inline">
+                <input id="settingSaveRawLogs" type="checkbox" checked>
+                <span>保存原始抓包日志到 <code>data/logs/</code></span>
+              </label>
+              <label class="check-inline">
+                <input id="settingPersistentCa" type="checkbox">
+                <span>持久化本地根证书</span>
+              </label>
+            </div>
+            <div class="modal-actions">
+              <button id="saveSettingsBtn" class="btn btn-secondary btn-sm" type="button">保存设置</button>
+              <button id="saveAndReparseBtn" class="btn btn-primary btn-sm" type="button">保存并重跑日志</button>
+            </div>
+          </div>
+
+          <div class="diag-lists">
+            <div class="subpanel">
+              <div class="subpanel-head">
+                <strong>发现的域名</strong>
+                <button id="refreshDiagBtn" class="btn btn-link" type="button">刷新</button>
+              </div>
+              <div class="scroll-box">
+                <table class="mini-table">
+                  <tbody id="hostsBody">
+                    <tr><td class="empty-mini">暂无连接记录</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="subpanel">
+              <div class="subpanel-head">
+                <strong>最近抓包响应（点击查看原文）</strong>
+              </div>
+              <div class="scroll-box">
+                <table class="mini-table">
+                  <tbody id="trafficBody">
+                    <tr><td class="empty-mini">暂无已解密响应</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 4: 详情 / 原文查看 -->
+  <div id="detailModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="detailModal"></div>
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h3 id="detailModalTitle">详情</h3>
+        <button class="btn btn-ghost btn-sm" data-close-modal="detailModal" type="button">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div id="detailSearchRow" class="search-row hidden">
+          <input id="detailSearchInput" type="text" placeholder="在响应体中搜索关键字（如 gid / ark / 蜜薯）...">
+          <span id="detailSearchCount" class="muted-sm"></span>
+        </div>
+        <pre id="detailModalPre" class="code-pre"></pre>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

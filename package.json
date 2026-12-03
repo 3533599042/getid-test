@@ -1,0 +1,15 @@
+{
+  "name": "qq-channel-share-helper",
+  "version": "1.0.0",
+  "description": "Windows QQ 频道活动分享卡片本地抓包、解析、筛选与 TXT 导出助手（纯 Node.js 零依赖版）",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js",
+    "cleanup": "node src/server.js --cleanup"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

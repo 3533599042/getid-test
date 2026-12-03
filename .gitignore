@@ -1,0 +1,33 @@
+# Local runtime state: settings, captured traffic, records, exports and CA keys
+/data/
+
+# Dependencies and test output
+node_modules/
+coverage/
+.nyc_output/
+
+# Local credentials and certificates
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.cer
+*.crt
+
+# Captures and diagnostic output
+*.log
+*.har
+*.pcap
+*.pcapng
+*.dmp
+*.tmp
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
